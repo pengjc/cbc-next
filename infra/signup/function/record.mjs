@@ -1,5 +1,5 @@
 const fields={
- household:"name locality other adults youth kids",
+ household:"name locality other adults youth kids underKindergarten",
  guardians:"mobile guardian guardianPhone pickup pickupPhone",
  trip:"tripCity tripAdults tripChildren",
  children:"first last gender age grade notes meetings pickupOverride",
@@ -7,7 +7,7 @@ const fields={
 };
 const groups=["household","guardians","trip"];
 const collections=["children","rooms"];
-const numbers=new Set(["age","adults","kids","youth","tripAdults","tripChildren"]);
+const numbers=new Set(["age","adults","kids","youth","underKindergarten","tripAdults","tripChildren"]);
 const empty=()=>({household:{},guardians:{},trip:{},children:{},rooms:{},childrenOrder:[],roomsOrder:[]});
 export function form(record=empty()){
  const stringify=obj=>Object.fromEntries(Object.entries(obj).map(([k,v])=>[k,typeof v==="number"?String(v):v]));

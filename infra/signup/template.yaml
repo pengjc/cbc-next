@@ -10,6 +10,21 @@ Parameters:
     Type: String
     AllowedValues: ['true', 'false']
     Default: 'false'
+  TestRecipient:
+    Type: String
+    Default: ''
+    Description: Restrict registration email to this address when set.
+  ReminderIntervalSeconds:
+    Type: Number
+    Default: 259200
+    MinValue: 60
+  ReminderSchedule:
+    Type: String
+    Default: 'rate(1 hour)'
+  ReminderScheduleState:
+    Type: String
+    AllowedValues: [ENABLED, DISABLED]
+    Default: DISABLED
   RecaptchaProject:
     Type: String
     Default: cbc-conference-updates
@@ -106,6 +121,7 @@ Resources:
           APP_CLIENT: !Ref FamilyClient
           REGISTRATION_ORIGIN: !Ref RegistrationOrigin
           REGISTRATION_OPEN: !Ref RegistrationOpen
+          TEST_RECIPIENT: !Ref TestRecipient
           RECAPTCHA_PROJECT: !Ref RecaptchaProject
           RECAPTCHA_SITE_KEYS: !Ref RecaptchaSiteKeys
           RECAPTCHA_STAGING_SITE_KEY: 6LdBwh0uAAAAAL_ETi31682SC9S1jh3rL6YfBjY1
@@ -142,6 +158,33 @@ Resources:
         Save:
           Type: HttpApi
           Properties: {ApiId: !Ref SignupApi, Path: /registration/2027/me, Method: PATCH, Auth: {Authorizer: FamilyAuth}}
+  ReminderWorker:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: function/
+      Handler: reminders.handler
+      Runtime: nodejs24.x
+      Timeout: 120
+      Environment:
+        Variables:
+          DATA_TABLE: !Ref ConferenceData
+          REGISTRATION_ORIGIN: !Ref RegistrationOrigin
+          REGISTRATION_OPEN: !Ref RegistrationOpen
+          TEST_RECIPIENT: !Ref TestRecipient
+          REMINDER_INTERVAL_SECONDS: !Ref ReminderIntervalSeconds
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref ConferenceData}
+        - Statement:
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/carolinasblendingconference.org'
+      Events:
+        Reminders:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub '${AWS::StackName}-registration-reminders'
+            ScheduleExpression: !Ref ReminderSchedule
+            State: !Ref ReminderScheduleState
   SignupApi:
     Type: AWS::Serverless::HttpApi
     Properties:

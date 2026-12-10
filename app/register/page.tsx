@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "./registration.css";
 import Link from "next/link";
 import {changes} from "../../infra/signup/function/record.mjs";
-import {missing} from "../../infra/signup/function/family.mjs";
+import {missing, hasChildDetails, hasRoomDetails} from "../../infra/signup/function/family.mjs";
 
 type Fields = Record<string, string>;
 type Child = Fields & { id: string };
@@ -88,6 +88,8 @@ export default function Register() {
     [status, mark] = useState("draft"),
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
+  const activeChildren = f.children.filter(hasChildDetails);
+  const visibleSteps = [0, ...(Number(f.fields.kids) > 0 || f.children.length ? [1] : []), ...(activeChildren.length ? [2] : []), 3, 4];
   const version = useRef(0);
   const writes = useRef(Promise.resolve());
   const editRevision = useRef(0);
@@ -271,6 +273,10 @@ export default function Register() {
           <p>
             Confirm your email to start or edit your registration and receive conference updates.
           </p>
+          <p>Individuals and families are welcome to register.</p>
+          <p className="mt-3">
+            You’ll find the Hilton booking link in <strong>Hotel &amp; trips</strong> after you verify your email.
+          </p>
           {field("Email address", email, address, undefined, "email")}
           <Captcha key={captchaVersion} onToken={setCaptcha} onError={verificationError}/>
           <button disabled={busy || !email || !captcha}>Email me a new link</button>
@@ -286,13 +292,13 @@ export default function Register() {
             <ul>{remaining.map(message => <li key={message}>{message}</li>)}</ul>
           </aside>}
           <nav>
-            {steps.map((s, i) => (
+            {visibleSteps.map((i) => (
               <button
-                key={s}
+                key={i}
                 aria-current={i === step ? "step" : undefined}
                 onClick={() => action(() => save(i))}
               >
-                {s}
+                {steps[i]}
               </button>
             ))}
           </nav>
@@ -310,19 +316,22 @@ export default function Register() {
               ])}
               {f.fields.locality === "Other" && input("other", "Your locality")}
               <p>
-                Count each attendee once. Include K–6 children even if they
-                won’t use childcare.
+                Count each attendee once. Leave a count blank if it’s zero.
+                Include all children attending the conference, even if they won’t use childcare.
               </p>
+              <p>Childcare cards are for K–6 children attending children’s meetings.</p>
+              <button type="button" onClick={() => edit(current => ({...current, fields: {...current.fields, adults: "1", youth: "0", kids: "0", underKindergarten: "0"}}))}>I am registering just myself</button>
               {[
                 ["adults", "Adults"],
                 ["youth", "Middle and high school students"],
                 ["kids", "K–6 children"],
+                ["underKindergarten", "Children younger than kindergarten"],
               ].map(([k, l]) => input(k, l, undefined, "number"))}
             </>
           )}
           {step === 1 && (
             <>
-              <p>Add a card for each child attending a children’s meeting.</p>
+              <p>Add a card for each K–6 child attending a children’s meeting. Empty cards are ignored; complete or remove any card you start.</p>
               {f.children.map((c, i) => (
                 <details key={c.id} open>
                   <summary>
@@ -394,7 +403,7 @@ export default function Register() {
             </>
           )}
           {step === 2 &&
-            (f.children.length ? (
+            (activeChildren.length ? (
               <>
                 <p>Primary guardian · {f.fields.name}</p>
                 {input("mobile", "Guardian mobile number", undefined, "tel")}
@@ -410,7 +419,7 @@ export default function Register() {
                   "Additional authorized pickup person (optional)",
                 )}
                 {input("pickupPhone", "Pickup person phone", undefined, "tel")}
-                {f.children.map((c, i) => (
+                {f.children.map((c, i) => hasChildDetails(c) && (
                   <div key={c.id}>
                     {field(
                       "Pickup instructions or exceptions for " + c.first,
@@ -441,7 +450,7 @@ export default function Register() {
               >
                 Book at Hilton ↗
               </button>
-              <p>We use your confirmation number to match your reservation with Hilton’s records. This helps us verify that the conference met its minimum room commitment.</p>
+              <p>We use your confirmation number to match your reservation with Hilton’s records. People sharing a room may enter the same confirmation number on separate registrations. Empty reservation cards are ignored; complete or remove any card you start.</p>
               {f.rooms.map((r, i) => (
                 <section key={r.id}>
                   <h3>Room {i + 1}</h3>
@@ -503,9 +512,9 @@ export default function Register() {
               </p>
               <p>
                 Adults {f.fields.adults || 0} · Youth {f.fields.youth || 0} ·
-                Children {f.fields.kids || 0}
+                K–6 children {f.fields.kids || 0} · Children younger than kindergarten {f.fields.underKindergarten || 0}
               </p>
-              {f.children.map((c) => (
+              {f.children.filter(hasChildDetails).map((c) => (
                 <p key={c.id}>
                   {c.first} {c.last} ·{" "}
                   {(c.meetings || "")
@@ -514,7 +523,7 @@ export default function Register() {
                     .join(", ")}
                 </p>
               ))}
-              {f.rooms.map((r) => (
+              {f.rooms.filter(hasRoomDetails).map((r) => (
                 <p key={r.id}>
                   {r.guest} · {r.number} · {r.arrival} – {r.departure}
                 </p>
@@ -524,8 +533,8 @@ export default function Register() {
             </>
           )}
           <footer>
-            {step>0 && <button onClick={()=>action(()=>save(step-1))}>Back</button>}
-            {step<4 && <button onClick={()=>action(()=>save(step+1))}>{step===3?"Review":"Next"}</button>}
+            {step>0 && <button onClick={()=>action(()=>save(visibleSteps[visibleSteps.indexOf(step)-1] ?? 0))}>Back</button>}
+            {step<4 && <button onClick={()=>action(()=>save(visibleSteps[visibleSteps.indexOf(step)+1] ?? 4))}>{step===3?"Review":"Next"}</button>}
 
           <button
             onClick={() => action(async () => {

@@ -1,29 +1,33 @@
 const present = (value) => typeof value === "string" && Boolean(value.trim());
 const count = (value) => /^\d{1,3}$/.test(String(value));
+const blankAsZero = (value) => value === "" || value == null ? 0 : value;
 const day = (value) =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   !Number.isNaN(Date.parse(value)) &&
   new Date(value).toISOString().startsWith(value);
 export const roomKey = (value) => value.trim().toUpperCase();
+const hasValue = (value) => Array.isArray(value) ? value.some(hasValue) : typeof value === "string" ? Boolean(value.trim()) : value != null;
+export const hasChildDetails = (child) => ["first", "last", "gender", "age", "grade", "notes", "meetings", "pickupOverride"].some(key => hasValue(child[key]));
+export const hasRoomDetails = (room) => ["guest", "number", "arrival", "departure"].some(key => hasValue(room[key]));
 export function missing(family) {
   const errors = [];
-  const { children, rooms } = family;
+  const children = family.children.filter(hasChildDetails);
+  const rooms = family.rooms.filter(hasRoomDetails);
   if (
     !present(family.name) ||
     !present(family.locality) ||
     (family.locality === "Other" && !present(family.other))
   )
     errors.push("Enter the primary contact and locality.");
-  const counts = [family.adults, family.youth, family.kids];
-  if (
-    !counts.every(count) ||
-    !counts.some(Number)
-  )
-    errors.push(
-      "Check household headcounts, including children using childcare.",
-    );
-  if (count(family.kids) && Number(family.kids) < children.length)
-    errors.push(`You listed ${family.kids} K–6 children and added ${children.length} childcare cards. Update the K–6 count under Attendees or remove an extra card under Children.`);
+  const { adults, youth, kids, underKindergarten } = family;
+  const counts = [adults, youth, kids, underKindergarten].map(blankAsZero);
+  const [adultCount, youthCount, kidsCount, underKindergartenCount] = counts.map(Number);
+  if (!counts.every(count))
+    errors.push("Under Attendees, enter whole numbers from 0 to 999 or leave a count blank for zero.");
+  else if (!counts.some(Number))
+    errors.push("Under Attendees, enter at least one person attending the conference. Blank counts are treated as zero.");
+  if (count(blankAsZero(kids)) && kidsCount < children.length)
+    errors.push(`You listed ${kidsCount} K–6 children and added ${children.length} childcare cards. Update the K–6 count under Attendees or remove extra cards under Children.`);
   if (children.length && !present(family.mobile))
     errors.push("Enter a guardian mobile number.");
   for (const [name, phone] of [
@@ -33,7 +37,8 @@ export function missing(family) {
     if (Boolean(family[name]) !== Boolean(family[phone]))
       errors.push("Enter both name and phone for each additional contact.");
   }
-  for (const [i, c] of children.entries()) {
+  for (const [i, c] of family.children.entries()) {
+    if (!hasChildDetails(c)) continue;
     if (
       ![c.first, c.last].every(present) ||
       !["Boy", "Girl"].includes(c.gender) ||
@@ -73,12 +78,12 @@ export function missing(family) {
   )
     errors.push("Under Hotel & trips, enter the booking name, Hilton confirmation number, check-in and checkout for each room. Checkout must follow check-in.");
   if (family.tripCity) {
-    const adults = Number(family.tripAdults);
-    const children = Number(family.tripChildren);
+    const tripCounts = [family.tripAdults, family.tripChildren].map(blankAsZero);
+    const [adults, children] = tripCounts.map(Number);
     if (!["Wilmington", "Charleston"].includes(family.tripCity) ||
-        !count(family.tripAdults) || !count(family.tripChildren) ||
-        adults + children < 1 || adults > Number(family.adults) ||
-        children > Number(family.kids) + Number(family.youth)) {
+        !tripCounts.every(count) ||
+        adults + children < 1 || adults > adultCount ||
+        children > kidsCount + youthCount + underKindergartenCount) {
       errors.push("Choose one gospel trip and enter adult and child counts within your registration totals.");
     }
   } else if (Number(family.tripAdults || 0) || Number(family.tripChildren || 0)) {

@@ -20,6 +20,17 @@ test("editing one sibling writes one native path and preserves sibling order", (
   assert.deepEqual(changes(form(next), edited), []);
 });
 
+test("younger child counts can be added to legacy household records and cleared", () => {
+  const legacy = applyChanges(null, [{ group: "household", field: "adults", value: "1" }]);
+  const before = form(legacy);
+  const after = { ...before, underKindergarten: "2" };
+  const updated = applyChanges(legacy, changes(before, after));
+  assert.equal(updated.household.underKindergarten, 2);
+  assert.deepEqual(form(updated), after);
+  assert.deepEqual(paths(legacy, updated), [[["household", "underKindergarten"], 2]]);
+  assert.deepEqual(applyChanges(updated, changes(after, { ...after, underKindergarten: "" })), legacy);
+});
+
 test("only first completion sends a receipt, including after release and reclaim", async t => {
   process.env.REGISTRATION_OPEN = "true";
   let stored, mail = 0, writes = 0;
@@ -49,4 +60,23 @@ test("only first completion sends a receipt, including after release and reclaim
   assert.equal(await patch(number("")), "draft");
   assert.equal(await patch(number("0001")), "complete");
   assert.equal(mail,1);
+});
+
+test("separate registrations can save the same Hilton confirmation number", async t => {
+  process.env.REGISTRATION_OPEN = "true";
+  const transactions=[];
+  t.mock.method(SESv2Client.prototype,"send",async()=>{});
+  t.mock.method(DynamoDBClient.prototype,"send",async command=>{
+    if(command.constructor.name==="GetItemCommand") return {};
+    if(command.constructor.name==="TransactWriteItemsCommand") transactions.push(command.input.TransactItems);
+    return {};
+  });
+  for(const sub of ["roommate-one","roommate-two"]) {
+    const draft={name:sub,locality:"Charlotte",adults:"1",youth:"0",kids:"0",children:[],rooms:[{id:randomUUID(),guest:"Room holder",number:"shared-test-123",arrival:"2027-01-15",departure:"2027-01-17"}]};
+    const result=await handler({rawPath:"/registration/2027/me",requestContext:{http:{method:"PATCH"},authorizer:{jwt:{claims:{sub,email:sub+"@example.com",token_use:"id",email_verified:true}}}},body:JSON.stringify({version:0,changes:changes(form(),draft)})});
+    assert.equal(result.statusCode,200);
+    assert.equal(JSON.parse(result.body).status,"complete");
+  }
+  assert.equal(transactions.length,2);
+  for(const tx of transactions) assert.equal(tx.length,1);
 });

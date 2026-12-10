@@ -36,6 +36,9 @@ const get = async (Key) =>
 const origin = process.env.REGISTRATION_ORIGIN || "https://carolinasblendingconference.org";
 const linkLifetimeSeconds = 7 * 24 * 60 * 60;
 async function mail(email, subject, label, url, note = "") {
+  if (process.env.TEST_RECIPIENT && email.toLowerCase() !== process.env.TEST_RECIPIENT.toLowerCase())
+    throw Error("Email recipient is not allowed in this environment.");
+  const escape = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   await ses.send(
     new SendEmailCommand({
       FromEmailAddress: "info@carolinasblendingconference.org",
@@ -48,10 +51,10 @@ async function mail(email, subject, label, url, note = "") {
             Html: {
               Data:
                 '<p>Carolinas Blending Conference 2027</p><p><a href="' +
-                url +
+                escape(url) +
                 '">' +
-                label +
-                "</a></p>" + (note ? "<p>" + note + "</p>" : ""),
+                escape(label) +
+                "</a></p>" + (note ? "<p>" + escape(note).replaceAll("\n", "<br>") + "</p>" : ""),
             },
           },
         },
@@ -59,7 +62,9 @@ async function mail(email, subject, label, url, note = "") {
     }),
   );
 }
-export async function issue(email) {
+export async function issue(email, { missingItems } = {}) {
+  if (process.env.TEST_RECIPIENT && email.toLowerCase() !== process.env.TEST_RECIPIENT.toLowerCase())
+    throw Error("Email recipient is not allowed in this environment.");
   const Key = key("EMAIL#" + email, "AUTH"),
     now = Math.floor(Date.now() / 1000),
     token = randomBytes(32).toString("hex");
@@ -90,13 +95,15 @@ export async function issue(email) {
   try {
     await mail(
       email,
-      label,
+      missingItems ? "Please complete your conference registration" : label,
       label,
       origin + "/register#" + new URLSearchParams({ email, token }).toString(),
-      "Use this link to open your registration as often as needed for seven days from the time it was sent. If you request another link, use the newest email.",
+      (missingItems ? "Your registration is incomplete. Please provide:\n" + missingItems.map(item => "• " + item).join("\n") + "\n\n" : "") + "Use this link to open your registration as often as needed for seven days from the time it was sent. If you request another link, use the newest email.",
     );
   } catch (e) {
-    await db.send(
+    // A reminder send may have reached SES even if its response was lost.
+    // Keep that link usable while the uncertain attempt awaits review.
+    if (!missingItems) await db.send(
       new UpdateItemCommand({
         TableName,
         Key,
@@ -250,12 +257,10 @@ export async function handler(e) {
     const status=missing(f).length?"draft":"complete";
     const numbers = (rooms) =>
       rooms.map((r) => roomKey(r.number || "")).filter(Boolean);
-    const before = numbers(previous?.rooms || []),
-      after = numbers(f.rooms);
+    const after = numbers(f.rooms);
     if (new Set(after).size !== after.length)
       return reply(422, { errors: ["Each room number must be unique."] });
-    const stamp = new Date().toISOString(),
-      claim = (n) => key("HILTON#2027", "NUMBER#" + hash(n));
+    const stamp = new Date().toISOString();
     const firstCompletion=status==="complete" && !stored?.firstCompletedAt;
     Object.assign(next,{email:claims.email,status,version:version+1,createdAt:stored?.createdAt||stamp,updatedAt:stamp,hotelSource:"reported_by_family"});
     if(firstCompletion)next.firstCompletedAt=stamp;
@@ -268,24 +273,6 @@ export async function handler(e) {
     if(version)values[":expected"]=version;
     const tx=[{Update:{TableName,Key,UpdateExpression:"SET "+sets.join(",")+(removes.length?" REMOVE "+removes.join(","):""),
       ExpressionAttributeNames:names,ExpressionAttributeValues:marshall(values),ConditionExpression:version?"version=:expected":"attribute_not_exists(pk)"}}];
-    for (const n of after.filter((n) => !before.includes(n)))
-      tx.push({
-        Put: {
-          TableName,
-          Item: { ...claim(n), owner: S(claims.sub) },
-          ConditionExpression: "attribute_not_exists(pk)",
-        },
-      });
-    for (const n of before.filter((n) => !after.includes(n)))
-      tx.push({
-        Delete: {
-          TableName,
-          Key: claim(n),
-          ConditionExpression: "#owner=:s",
-          ExpressionAttributeNames: { "#owner": "owner" },
-          ExpressionAttributeValues: { ":s": S(claims.sub) },
-        },
-      });
     await db.send(new TransactWriteItemsCommand({ TransactItems: tx }));
     let receipt = true;
     if (firstCompletion) {
@@ -305,7 +292,7 @@ export async function handler(e) {
     if (err.name === "TransactionCanceledException")
       return reply(409, {
         error:
-          "Registration changed or a Hilton number is already claimed. Your edits are still on this page.",
+          "Registration changed. Your edits are still on this page.",
       });
     if (err.name === "NotAuthorizedException") return reply(403, {});
     return reply(503, {});
