@@ -98,4 +98,6 @@ Run `npm run build`, then `npm run deploy:dry-run` to inspect the number of uplo
 
 Run `npm run database:read` for registration status totals, `npm run database:read -- describe` for table metadata, or `npm run database:read -- scan` for newline-delimited complete table records. A scan includes sensitive family, child, hotel, authentication and other data; handle output privately. A paginated scan is not a transactional snapshot. The script uses its own read-only credentials regardless of the active AWS profile.
 
+Run `npm run database:read -- recent` for daily completion counts and attendee totals in JSON. It reads only the first completion date and household headcounts for currently complete 2027 registrations. Dates use Eastern time and appear newest first. Attendee counts reflect the latest saved headcounts, and any complete registration missing a valid first completion date appears under `null`.
+
 Rotate each key separately in IAM: create a replacement for the relevant user, update both its ID and secret in `.env`, verify the appropriate dry run or database read, then deactivate and delete the old key. Revoke a compromised key immediately. IAM setup and rotation require an authorized operator; these runtime scripts do not create or manage credentials.
