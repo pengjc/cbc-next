@@ -248,6 +248,7 @@ export async function handler(e) {
     const previous=stored?form(stored):null;
     if(method==="GET")return reply(200,{family:previous,version,status:stored?.status||"draft",email:claims.email});
     if(method!=="PATCH")return reply(405,{});
+    if(stored?.status === "cancelled") return reply(409,{error:"This registration was cancelled. Contact the conference to register again."});
     if(b.version!==version)return reply(409,{error:"Registration changed. Reload before editing."});
     let next;
     try{next=applyChanges(stored,b.changes)}catch(error){return reply(400,{error:error.message})}

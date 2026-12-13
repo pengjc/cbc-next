@@ -80,3 +80,17 @@ test("separate registrations can save the same Hilton confirmation number", asyn
   assert.equal(transactions.length,2);
   for(const tx of transactions) assert.equal(tx.length,1);
 });
+
+test('cancelled registration cannot be changed through the family API', async t => {
+  process.env.REGISTRATION_OPEN = 'true';
+  const stored={...applyChanges(null,[{group:'household',field:'name',value:'Test'}]),status:'cancelled',version:7};
+  let writes=0;
+  t.mock.method(DynamoDBClient.prototype,'send',async command=>{
+    if(command.constructor.name==='GetItemCommand') return {Item:marshall(stored)};
+    writes++; return {};
+  });
+  const res=await handler({rawPath:'/registration/2027/me',requestContext:{http:{method:'PATCH'},authorizer:{jwt:{claims:{sub:'test',email:'test@example.com',token_use:'id',email_verified:true}}}},body:JSON.stringify({version:7,changes:[{group:'household',field:'name',value:'Changed'}]})});
+  assert.equal(res.statusCode,409);
+  assert.match(JSON.parse(res.body).error,/cancelled/);
+  assert.equal(writes,0);
+});
