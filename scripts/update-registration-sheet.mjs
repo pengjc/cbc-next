@@ -2,6 +2,7 @@ import { DynamoDBClient, ScanCommand } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { settings } from './aws-access.mjs';
 import { execFileSync } from 'node:child_process';
+import { registrationFormatting, gospelTripsFormatting } from './registration-sheet-format.mjs';
 
 const spreadsheetId = '1uFpm8F5oE-1Fmkjvbkihq_FQIUk6k76EPv3oZ3EIYKk';
 const sheetId = 169122190;
@@ -78,10 +79,11 @@ const tripRows = [
 ];
 const requests = [
  {repeatCell:{range:{sheetId,startRowIndex:1,endRowIndex:100,startColumnIndex:1,endColumnIndex:8},cell:{},fields:'userEnteredValue'}},
- {updateCells:{start:{sheetId,rowIndex:1,columnIndex:1},rows:rows.map(row=>({values:row.map(cell)})),fields:'userEnteredValue'}}
+ {updateCells:{start:{sheetId,rowIndex:1,columnIndex:1},rows:rows.map(row=>({values:row.map(cell)})),fields:'userEnteredValue'}},
+ ...registrationFormatting(sheetId, sorted.length)
 ];
 if (rows.length > 99) throw Error('Too many rows for the managed area');
-if (process.argv.includes('--prepare')) { console.log(JSON.stringify({requests, gospelTrips: tripRows, summary:{registrations:records.length,complete,completeAttendees,nights}})); }
+if (process.argv.includes('--prepare')) { console.log(JSON.stringify({requests, gospelTrips: tripRows, gospelTripsFormatting: gospelTripsFormatting(169122191, tripRows.length), summary:{registrations:records.length,complete,completeAttendees,nights}})); }
 else {
  const token = process.env.GOOGLE_OAUTH_ACCESS_TOKEN || execFileSync('gcloud',['auth','print-access-token','--scopes=https://www.googleapis.com/auth/drive'],{encoding:'utf8'}).trim();
  const metadataResponse = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`,{headers:{Authorization:`Bearer ${token}`}});
@@ -96,7 +98,8 @@ else {
  }
  requests.push(
    {repeatCell:{range:{sheetId:tripSheetId,startRowIndex:0,endRowIndex:100,startColumnIndex:0,endColumnIndex:4},cell:{},fields:'userEnteredValue'}},
-   {updateCells:{start:{sheetId:tripSheetId,rowIndex:0,columnIndex:0},rows:tripRows.map(row=>({values:row.map(cell)})),fields:'userEnteredValue'}}
+   {updateCells:{start:{sheetId:tripSheetId,rowIndex:0,columnIndex:0},rows:tripRows.map(row=>({values:row.map(cell)})),fields:'userEnteredValue'}},
+   ...gospelTripsFormatting(tripSheetId, tripRows.length)
  );
  const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({requests})});
  if (!response.ok) throw Error(`Sheets update failed (${response.status}): ${await response.text()}`);
