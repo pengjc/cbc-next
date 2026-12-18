@@ -8,13 +8,13 @@ test('rosters keep household counts together and count distinct reported hotel c
       rooms:[{number:' A123 '},{number:'a123'},{number:'00255'},{number:' '},{}]},
     {locality:'Columbia',contact:'Sam Jones',conferenceCounts:[2,0,0,0],tripCity:'Wilmington',tripCounts:[2,0],rooms:[{number:'A123'}]},
     {locality:'Raleigh',contact:'Chris Wu',conferenceCounts:[2,0,1,0],tripCity:'Charleston',tripCounts:[0,1],rooms:[{guest:'Chris Wu'}]},
-    {locality:'Columbia',contact:'Name unavailable',conferenceCounts:[0,1,0,0],rooms:[]},
+    {locality:'Columbia',contact:'Name unavailable',conferenceCounts:[0,1,0,0],rooms:[],offsite:true},
     {locality:'Raleigh',contact:'Drew Lane',conferenceCounts:[0,0,0,0],tripCity:'Charleston',tripCounts:[0,0]},
   ], 'December 14, 2026');
 
   assert.deepEqual(conference.rows.slice(4), [
-    ['Columbia','Name unavailable',0,1,0,0,0], ['Columbia','Sam Jones',2,0,0,0,1],
-    ['Raleigh','Alex Lee',3,2,1,1,2], ['Raleigh','Chris Wu',2,0,1,0,0],
+    ['Columbia','Name unavailable',0,1,0,0,0,'Offsite'], ['Columbia','Sam Jones',2,0,0,0,1,'Hotel required'],
+    ['Raleigh','Alex Lee',3,2,1,1,2,'Hotel required'], ['Raleigh','Chris Wu',2,0,1,0,0,'Hotel required'],
   ]);
   assert.deepEqual(trips.rows.slice(4), [
     ['Charleston','Raleigh','Alex Lee',1,2], ['Charleston','Raleigh','Chris Wu',0,1],
@@ -35,7 +35,7 @@ test('roster refresh adds missing tabs once and clears stale values when the ros
   const {updateCells} = refresh[0];
   assert.equal(updateCells.rows.length, 4);
   assert.equal(updateCells.range.endRowIndex, 1000);
-  assert.equal(updateCells.range.endColumnIndex, 7);
+  assert.equal(updateCells.range.endColumnIndex, 8);
   assert.equal(updateCells.fields, 'userEnteredValue');
   assert.equal(refresh.at(-1).updateSheetProperties.properties.gridProperties.frozenRowCount, 4);
 });

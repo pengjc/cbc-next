@@ -83,3 +83,10 @@ test("one gospel trip accepts adult-only and mixed groups within attendance tota
   for(const edit of [{tripChildren:"2"},{tripCity:"Both"},{tripAdults:"0"},{tripCity:""}])
     assert.ok(missing({...trip,...edit}).length);
 });
+test('offsite waives only the required hotel stay', () => {
+  const noRoom = {...family, rooms:[]};
+  assert.match(missing(noRoom)[0], /Hilton reservation/);
+  assert.deepEqual(missing(noRoom, {offsite:true}), []);
+  assert.match(missing({...noRoom, name:''}, {offsite:true})[0], /contact name/);
+  assert.match(missing({...noRoom, rooms:[{guest:'A'}]}, {offsite:true})[0], /confirmation number/);
+});
