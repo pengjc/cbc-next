@@ -22,6 +22,9 @@ with open(sys.argv[2], encoding='utf-8') as source:
         if str(record.get('pk', '')).startswith('FAMILY#') and record.get('sk') == 'YEAR#2027' and record.get('status') != 'cancelled':
             records.append(record)
 
+if not records:
+    sys.exit('No active 2027 registrations in scan; refusing to match empty or invalid data.')
+
 with open(sys.argv[1], newline='', encoding='utf-8-sig') as source:
     rows = list(csv.DictReader(source))
 required = {'row', 'page', 'confirmation_number', 'first_name', 'last_name', 'check_in', 'check_out'}
@@ -51,7 +54,7 @@ for row in rows:
     suggestion = exact[0]['registration_id'] if len(exact) == 1 else ''
     status = 'unique confirmation' if suggestion else ('ambiguous confirmation' if exact else ('name candidates' if candidates else 'unmatched'))
     results.append({**row, 'match_status': status, 'suggested_registration_id': suggestion, 'candidates_json': json.dumps(candidates, ensure_ascii=False), 'reviewed_registration_id': '', 'review_notes': ''})
-with Path(sys.argv[3]).open('w', newline='', encoding='utf-8') as output:
+with Path(sys.argv[3]).open('x', newline='', encoding='utf-8') as output:
     writer = csv.DictWriter(output, fieldnames=list(results[0]))
     writer.writeheader()
     writer.writerows(results)

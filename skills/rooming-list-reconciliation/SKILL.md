@@ -1,24 +1,30 @@
 ---
 name: rooming-list-reconciliation
-description: Parse the conference hotel's HotelKey rooming list and reconcile its rows with 2027 conference registrations for manual review.
+description: Parse the conference hotel rooming list, count room nights, and reconcile hotel rows and registration confirmation numbers for manual review.
 ---
 
 # Rooming list reconciliation
 
-Work from the cbc-next repository root. Preserve the supplied PDF and a dated CSV under `rooming-lists/`; the source contains personal information and belongs in this private repository only. The PDF parser requires Poppler `pdftotext` and Python 3:
+Work from the cbc-next repository root. Preserve a new hotel PDF and dated CSV under `rooming-lists/` when requested. These contain personal information; check repository access before sharing. The HotelKey parser needs Python 3 and Poppler `pdftotext`:
 
 ```sh
 python3 skills/rooming-list-reconciliation/scripts/parse.py HOTEL.pdf rooming-lists/DATE/rooming-list.csv
 ```
 
-Check the extraction against the PDF, including page boundaries, row count, names, and duplicates. A repeated confirmation is a separate source row, not proof of an extra reservation. Investigate any extraction failure rather than dropping a row. If the hotel's format changes, adapt and validate the parser before relying on it.
+Check extraction against the PDF, including page boundaries, row count, names, and duplicates. Investigate errors or format changes; never silently drop rows. Retain repeated rows: they may represent multiple rooms or duplicates.
 
-To reconcile, use the repository's read-only database credentials. The full scan and review contain sensitive family information: keep them in ignored `exports/`, limit access, and do not commit them without specific authorization. A scan is paginated, not a transactional snapshot.
+For current reconciliation, read a fresh database scan using the repository's read-only credentials. The scan is paginated, not a transactional snapshot. The scan and reports contain sensitive family data: use ignored `exports/`, restrictive permissions, and do not commit them without specific authorization. Use a fresh output name for each run and preserve prior manual review notes. For example:
 
 ```sh
 umask 077
-node scripts/database-read.mjs scan > exports/registrations.jsonl
-python3 skills/rooming-list-reconciliation/scripts/match.py rooming-lists/DATE/rooming-list.csv exports/registrations.jsonl exports/rooming-review.csv
+mkdir -p exports
+node scripts/database-read.mjs scan > exports/registrations-DATE.jsonl
+python3 skills/rooming-list-reconciliation/scripts/match.py rooming-lists/DATE/rooming-list.csv exports/registrations-DATE.jsonl exports/hotel-review-DATE.csv
+python3 skills/rooming-list-reconciliation/scripts/report.py rooming-lists/DATE/rooming-list.csv exports/registrations-DATE.jsonl exports/registration-missing-DATE.csv
 ```
 
-The review includes all source rows, registration candidates, match basis, and date comparisons. A unique confirmation is a suggestion, not a verified link; check the names and dates. Multiple registrations can report the same number, and the hotel contact may have booked on another family's behalf. Name-only matches are weaker; inspect candidate records and other available evidence. Fill `reviewed_registration_id` and `review_notes` only when evidence supports the decision; leave unresolved entries blank. Do not infer a match solely from a shared surname or silently resolve ambiguity. Retain duplicate rows independently. Cancelled registrations are excluded, and offsite registrations may legitimately have no hotel booking. This workflow creates a local review artifact and makes no database changes.
+Stop if the scan fails; do not interpret a partial or empty scan as a complete comparison. Record the scan time and list date in any results. The matcher writes a hotel-row review: unique confirmation matches are suggestions, not verified links. Multiple registrations may report one number; name-only matches are weaker, and the person who booked can differ from the registration contact. Check names, dates, and relevant evidence. Fill `reviewed_registration_id` and `review_notes` only when supported, leaving unresolved entries blank. Do not silently resolve ambiguity.
+
+The report lists every saved registration room with a nonblank normalized confirmation absent from the hotel list, and provides exact full-name hotel rows as leads, not verified matches. Check similar names, numbers, dates, and other available evidence manually. A missing number does not prove an invalid reservation. Draft and complete 2027 registrations are included; cancelled registrations are excluded. Offsite registrations may legitimately have no hotel booking, and blank confirmation entries are not counted as missing numbers.
+
+The report's row-based room-night count sums each check-in through the night before checkout and includes repeated rows. It also reports an alternative that counts each distinct confirmation plus date range once. This is an illustration, not a verified room count: a repeated confirmation may cover multiple rooms, and one confirmation can have different date ranges. State the counting method and avoid assuming duplicates are errors. This workflow generates local reports and does not modify registrations.
