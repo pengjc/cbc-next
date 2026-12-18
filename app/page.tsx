@@ -1,4 +1,5 @@
-import { ConferenceHotelRate } from "./components/ConferenceHotelRate";
+import { ConferenceHotelDeadline, ConferenceHotelRate } from "./components/ConferenceHotelRate";
+import { GospelTripHotelDetails } from "./components/GospelTripHotel";
 import Image from "next/image";
 import Link from "next/link";
 import { RegistrationBar, RegistrationPrompt } from "./components/ConferenceUpdates";
@@ -21,6 +22,7 @@ export default function Home() {
         </div>
       </header>
       <main id="main">
+        <ConferenceHotelDeadline />
         <section id="top" className="hero">
           <Image className="hero-photo" src="/2027/oceanfront.webp" alt="Oceanfront patio overlooking the beach at The Ellie" fill priority sizes="100vw" />
           <div className="hero-shade" />
@@ -31,7 +33,7 @@ export default function Home() {
             <div className="hero-rule" />
             <div className="hero-details"><p><strong>January 15–17, 2027</strong><br />Conference weekend</p><p><strong>The Ellie Beach Resort</strong><br />Myrtle Beach, South Carolina</p></div>
             <Link className="button button-light" href="/register">Register or manage registration</Link>
-            <p>Individuals and families are welcome to register.</p>
+            <p className="hero-registration-note">Individuals and families are welcome to register.</p>
             <p className="hero-booking-note">
               You’ll find the Hilton booking link in <strong>Hotel &amp; trips</strong> after you verify your email.
             </p>
@@ -65,8 +67,8 @@ export default function Home() {
               <h3>Guest rooms</h3>
               <ConferenceHotelRate />
               <p>
-                Verify your email, open <strong>Hotel &amp; trips</strong>, and choose <strong>Book at Hilton</strong>.
-                Then return to registration and enter your Hilton confirmation number.
+                Verify your email and open <strong>Hotel &amp; trips</strong> for online and phone booking instructions.
+                After booking, return to registration and enter your Hilton confirmation number.
               </p>
               <Link className="text-link" href="/register">Open conference registration <span aria-hidden="true">→</span></Link>
             </article>
@@ -96,24 +98,35 @@ export default function Home() {
               <article>
                 <span>01 / NORTH CAROLINA</span>
                 <h3>Wilmington</h3>
-                <p><strong>Lord’s Day, January 17:</strong> Coordination at 7:30 PM in Wilmington.</p>
+                <p><strong>Lord’s Day, January 17:</strong> Coordination at 7:30 PM at Holiday Inn Express &amp; Suites Wilmington–University Center.</p>
                 <p><strong>Monday, January 18:</strong> Gospel distribution at Wilmington’s MLK Day parade.</p>
                 <div className="trip-parade">
                   <h4>Parade information</h4>
-                  <p>The 2027 parade time and route are forthcoming.</p>
-                  <p>In 2026, the parade began at 11:00 AM on January 19 in downtown Wilmington. The route began at Brunswick Street, traveled south on Third Street, turned onto Princess Street, and concluded on Fourth Street.</p>
-                  <a href="https://www.wilmingtonnc.gov/Events-directory/MLK-Day-Parade" target="_blank" rel="noopener noreferrer">View Wilmington’s 2026 parade information <span aria-hidden="true">↗</span></a>
+                  <p>The MLK Day Parade will begin at 11:00 AM in downtown Wilmington. The parade route will be shared when available.</p>
+                </div>
+                <div className="trip-parade">
+                  <h4>Hotel arrangements</h4>
+                  <GospelTripHotelDetails city="Wilmington" />
+                  <p>Make and pay for your own hotel reservation using the booking instructions in Hotel &amp; trips when registering.</p>
+                  <Link href="/register">Open registration to book your hotel <span aria-hidden="true">→</span></Link>
                 </div>
               </article>
               <article>
                 <span>02 / SOUTH CAROLINA</span>
                 <h3>Charleston</h3>
-                <p><strong>Lord’s Day, January 17:</strong> Coordination at 7:30 PM in Charleston.</p>
+                <p><strong>Lord’s Day, January 17:</strong> Coordination at 7:30 PM in the Citadel Green Room at Embassy Suites by Hilton Charleston Historic District.</p>
                 <p><strong>Monday, January 18:</strong> Gospel distribution at Charleston’s MLK Day parade.</p>
                 <div className="trip-parade">
                   <h4>Parade information</h4>
                   <p>The MLK Day Parade begins at 10:00 AM downtown, starting at Burke High School and ending at Mother Emanuel AME Church.</p>
                   <a href="https://www.charlestoncvb.com/events/mlk-day-parade~29070/" target="_blank" rel="noopener noreferrer">View Charleston parade information <span aria-hidden="true">↗</span></a>
+                </div>
+                <div className="trip-parade">
+                  <h4>Hotel arrangements</h4>
+                  <GospelTripHotelDetails city="Charleston" />
+                  <p>Hotel valet parking is $50. The nearby Visitor Center Garage at 63 Mary Street has a $24 daily maximum that resets at midnight.</p>
+                  <p>Make and pay for your own hotel reservation using the booking instructions in Hotel &amp; trips when registering.</p>
+                  <Link href="/register">Open registration to book your hotel <span aria-hidden="true">→</span></Link>
                 </div>
               </article>
             </div>

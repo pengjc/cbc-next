@@ -1,4 +1,4 @@
-// Formatting requests are limited to the two ranges managed by the refresh.
+// Formatting requests are limited to the ranges managed by the refresh.
 // Row indexes use the Sheets API's zero-based, end-exclusive convention.
 const range = (sheetId, startRowIndex, endRowIndex, startColumnIndex, endColumnIndex) =>
   ({sheetId, startRowIndex, endRowIndex, startColumnIndex, endColumnIndex});
@@ -35,5 +35,23 @@ export function gospelTripsFormatting(sheetId, rowCount) {
     dimension(sheetId,'COLUMNS',0,1,235), dimension(sheetId,'COLUMNS',1,4,125),
     dimension(sheetId,'ROWS',0,1,36), dimension(sheetId,'ROWS',1,2,29), dimension(sheetId,'ROWS',2,100,28),
     {updateSheetProperties:{properties:{sheetId,gridProperties:{hideGridlines:true}},fields:'gridProperties.hideGridlines'}}
+  ];
+}
+
+export function rosterFormatting(sheetId, gridRows, usedRows, widths, numericStart) {
+  const columns = widths.length;
+  const table = range(sheetId,3,usedRows,0,columns);
+  const font = {fontFamily:'Arial',fontSize:11,foregroundColor:{red:0.15,green:0.18,blue:0.21}};
+  return [
+    format(table, {textFormat:font,verticalAlignment:'MIDDLE',horizontalAlignment:'LEFT'}, 'userEnteredFormat(textFormat,verticalAlignment,horizontalAlignment)'),
+    format(range(sheetId,0,1,0,1), {textFormat:{...font,fontSize:17,bold:true},verticalAlignment:'MIDDLE'}, 'userEnteredFormat(textFormat,verticalAlignment)'),
+    format(range(sheetId,1,3,0,1), {textFormat:{...font,fontSize:10},verticalAlignment:'MIDDLE'}, 'userEnteredFormat(textFormat,verticalAlignment)'),
+    format(range(sheetId,3,4,0,columns), {backgroundColor:{red:0.90,green:0.92,blue:0.94},textFormat:{...font,bold:true}}, 'userEnteredFormat(backgroundColor,textFormat)'),
+    format(range(sheetId,3,usedRows,numericStart,columns), {horizontalAlignment:'RIGHT'}, 'userEnteredFormat.horizontalAlignment'),
+    {updateBorders:{range:range(sheetId,3,gridRows,0,columns),left:noLine,right:noLine,innerVertical:noLine}},
+    {updateBorders:{range:table,left:line,right:line,innerVertical:line}},
+    ...widths.map((width,index) => dimension(sheetId,'COLUMNS',index,index+1,width)),
+    dimension(sheetId,'ROWS',0,1,36), dimension(sheetId,'ROWS',1,3,23), dimension(sheetId,'ROWS',3,usedRows,26),
+    {updateSheetProperties:{properties:{sheetId,gridProperties:{hideGridlines:true,frozenRowCount:4}},fields:'gridProperties(hideGridlines,frozenRowCount)'}},
   ];
 }

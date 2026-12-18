@@ -1,0 +1,69 @@
+import { rosterFormatting } from './registration-sheet-format.mjs';
+
+export function adultRosterRows(entries, date) {
+  const byLocality = (a, b) => a.locality.localeCompare(b.locality) || a.contact.localeCompare(b.contact);
+  const conference = entries.filter(entry => entry.conferenceCounts.some(count => count > 0)).sort(byLocality);
+  const trips = entries.filter(entry => entry.tripCity && entry.tripCounts.some(count => count > 0))
+    .sort((a, b) => a.tripCity.localeCompare(b.tripCity) || byLocality(a, b));
+  const scope = `Last refreshed ${date}. Includes complete and incomplete registrations.`;
+  return [
+    {
+      title: 'Conference adult roster', sheetId: 169122192, widths: [205, 235, 80, 150, 75, 130, 220], numericStart: 2, childEnd: 6,
+      rows: [
+        ['2027 conference adult roster'],
+        ['Each row shows the registration contact, attendee counts, and number of distinct hotel confirmations reported.'],
+        [scope],
+        ['Locality', 'Registration contact', 'Adults', 'Youth (middle/high)', 'K–6', 'Younger than K', 'Hotel confirmation count'],
+        ...conference.map(entry => {
+          const confirmationNumbers = entry.rooms.map(room => String(room.number ?? '').trim().toUpperCase());
+          const confirmationCount = new Set(confirmationNumbers.filter(Boolean)).size;
+          return [entry.locality, entry.contact, ...entry.conferenceCounts, confirmationCount];
+        }),
+      ],
+    },
+    {
+      title: 'Gospel trip adult roster', sheetId: 169122193, widths: [145, 205, 235, 80, 160], numericStart: 3, childEnd: 5,
+      rows: [
+        ['2027 gospel trip adult roster'],
+        ['The form records the registration contact and trip headcounts. Children include youth.'],
+        [scope],
+        ['Trip', 'Locality', 'Registration contact', 'Adults', 'Children (incl. youth)'],
+        ...trips.map(entry => [entry.tripCity, entry.locality, entry.contact, ...entry.tripCounts]),
+      ],
+    },
+  ];
+}
+
+export function getOrAddSheet(sheets, requests, title, preferredId) {
+  let sheet = sheets.find(properties => properties.title === title);
+  if (sheet) return sheet;
+
+  let sheetId = preferredId;
+  while (sheets.some(properties => properties.sheetId === sheetId)) sheetId++;
+  sheet = {sheetId, title, gridProperties:{rowCount:1000, columnCount:26}};
+  requests.push({addSheet:{properties:sheet}});
+  sheets.push(sheet);
+  return sheet;
+}
+
+export function replaceValues(sheetId, startRowIndex, endRowIndex, startColumnIndex, endColumnIndex, rows) {
+  const cell = value => ({userEnteredValue: typeof value === 'number' ? {numberValue:value} : {stringValue:value}});
+  return {updateCells:{
+    range:{sheetId,startRowIndex,endRowIndex,startColumnIndex,endColumnIndex},
+    rows:rows.map(row => ({values:row.map(cell)})),
+    fields:'userEnteredValue',
+  }};
+}
+
+export function addRosterRequests(sheets, requests, roster) {
+  const sheet = getOrAddSheet(sheets, requests, roster.title, roster.sheetId);
+  const {sheetId, gridProperties} = sheet;
+  const rowCount = Math.max(gridProperties.rowCount, roster.rows.length);
+  if (rowCount > gridProperties.rowCount) {
+    requests.push({appendDimension:{sheetId,dimension:'ROWS',length:rowCount-gridProperties.rowCount}});
+  }
+  requests.push(
+    replaceValues(sheetId, 0, rowCount, 0, roster.widths.length, roster.rows),
+    ...rosterFormatting(sheetId, rowCount, roster.rows.length, roster.widths, roster.numericStart),
+  );
+}

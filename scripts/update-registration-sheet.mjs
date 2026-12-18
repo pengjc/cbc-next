@@ -2,10 +2,27 @@ import { DynamoDBClient, ScanCommand } from '@aws-sdk/client-dynamodb';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { settings } from './aws-access.mjs';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { registrationFormatting, gospelTripsFormatting } from './registration-sheet-format.mjs';
+import { adultRosterRows, addRosterRequests, getOrAddSheet, replaceValues } from './registration-sheet-rosters.mjs';
 
 const spreadsheetId = '1uFpm8F5oE-1Fmkjvbkihq_FQIUk6k76EPv3oZ3EIYKk';
-const sheetId = 169122190;
+const prepare = process.argv.includes('--prepare');
+const api = `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`;
+const token = prepare ? null : process.env.GOOGLE_OAUTH_ACCESS_TOKEN || execFileSync('gcloud',['auth','print-access-token','--scopes=https://www.googleapis.com/auth/drive'],{encoding:'utf8'}).trim();
+const headers = {Authorization:`Bearer ${token}`};
+let metadata;
+if (prepare) {
+  metadata = JSON.parse(readFileSync(0, 'utf8'));
+} else {
+  const response = await fetch(`${api}?fields=sheets.properties`, {headers});
+  if (!response.ok) throw Error(`Sheets metadata request failed (${response.status})`);
+  metadata = await response.json();
+}
+const sheets = metadata.sheets?.map(sheet => sheet.properties) ?? [];
+const registration = sheets.find(sheet => sheet.title === 'Registration');
+if (!registration) throw Error('Registration tab is missing from the spreadsheet metadata');
+const {sheetId} = registration;
 const client = new DynamoDBClient(settings('database'));
 const table = process.env.CBC_DATABASE_TABLE;
 if (!table) throw Error('Missing CBC_DATABASE_TABLE in .env');
@@ -20,18 +37,19 @@ do {
   cursor = page.LastEvaluatedKey;
 } while (cursor);
 const groups = new Map();
+const rosterEntries = [];
 const trips = new Map(['Charleston', 'Wilmington'].map(city => [city, {adults: 0, children: 0}]));
 let complete = 0, completeAttendees = 0, missingCounts = 0, missingRoomDates = 0;
 const nights = [0, 0];
 for (const record of records) {
   const trip = record.trip || {};
+  const tripCounts = [trip.tripAdults, trip.tripChildren].map(value => Number(value || 0));
   if (trip.tripCity) {
     if (!trips.has(trip.tripCity)) throw Error(`Unexpected gospel trip city: ${trip.tripCity}`);
-    const counts = [trip.tripAdults, trip.tripChildren].map(value => Number(value || 0));
-    if (counts.some(n => !Number.isSafeInteger(n) || n < 0)) throw Error('Invalid gospel trip attendee count in database');
+    if (tripCounts.some(n => !Number.isSafeInteger(n) || n < 0)) throw Error('Invalid gospel trip attendee count in database');
     const group = trips.get(trip.tripCity);
-    group.adults += counts[0];
-    group.children += counts[1];
+    group.adults += tripCounts[0];
+    group.children += tripCounts[1];
   }
   const h = record.household || {};
   let locality = (h.locality === 'Other' ? h.other : h.locality)?.trim() || 'Not specified';
@@ -44,8 +62,17 @@ for (const record of records) {
   group.registrations++;
   values.forEach((n,i) => group.counts[i] += n);
   groups.set(key,group);
+  const rooms = Object.values(record.rooms || {});
+  rosterEntries.push({
+    locality:group.locality,
+    contact:h.name?.trim() || 'Name unavailable',
+    conferenceCounts:values,
+    tripCity:trip.tripCity,
+    tripCounts,
+    rooms,
+  });
   if (record.status === 'complete') { complete++; completeAttendees += values.reduce((a,b)=>a+b,0); }
-  for (const room of Object.values(record.rooms || {})) {
+  for (const room of rooms) {
     if (!Object.values(room).some(Boolean)) continue;
     const valid = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
     if (!valid(room.arrival) || !valid(room.departure) || room.arrival >= room.departure) { missingRoomDates++; continue; }
@@ -69,7 +96,6 @@ const rows = [
  ['Total saved room nights',nights[0]+nights[1]],
  [`${missingRoomDates} room entries have missing or invalid check-in or checkout dates.`]
 ];
-const cell = value => ({userEnteredValue: typeof value === 'number' ? {numberValue:value} : {stringValue:value}});
 const tripRows = [
  ['2027 gospel trip registrations'],
  [`Last refreshed ${date}; includes complete and incomplete registrations, excluding cancellations.`],
@@ -77,31 +103,29 @@ const tripRows = [
  ...[...trips].map(([city, counts]) => [city, counts.adults, counts.children, counts.adults + counts.children]),
  ['Total', [...trips.values()].reduce((n, t) => n + t.adults, 0), [...trips.values()].reduce((n, t) => n + t.children, 0), [...trips.values()].reduce((n, t) => n + t.adults + t.children, 0)]
 ];
+if (rows.length > 99) throw Error('Too many rows for the managed area');
 const requests = [
- {repeatCell:{range:{sheetId,startRowIndex:1,endRowIndex:100,startColumnIndex:1,endColumnIndex:8},cell:{},fields:'userEnteredValue'}},
- {updateCells:{start:{sheetId,rowIndex:1,columnIndex:1},rows:rows.map(row=>({values:row.map(cell)})),fields:'userEnteredValue'}},
+ replaceValues(sheetId, 1, 100, 1, 8, rows),
  ...registrationFormatting(sheetId, sorted.length)
 ];
-if (rows.length > 99) throw Error('Too many rows for the managed area');
-if (process.argv.includes('--prepare')) { console.log(JSON.stringify({requests, gospelTrips: tripRows, gospelTripsFormatting: gospelTripsFormatting(169122191, tripRows.length), summary:{registrations:records.length,complete,completeAttendees,nights}})); }
-else {
- const token = process.env.GOOGLE_OAUTH_ACCESS_TOKEN || execFileSync('gcloud',['auth','print-access-token','--scopes=https://www.googleapis.com/auth/drive'],{encoding:'utf8'}).trim();
- const metadataResponse = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}?fields=sheets.properties`,{headers:{Authorization:`Bearer ${token}`}});
- if (!metadataResponse.ok) throw Error(`Sheets metadata request failed (${metadataResponse.status}): ${await metadataResponse.text()}`);
- const metadata = await metadataResponse.json();
- const sheets = metadata.sheets || [];
- let tripSheetId = sheets.find(sheet => sheet.properties.title === 'Gospel trips')?.properties.sheetId;
- if (tripSheetId == null) {
-   tripSheetId = 169122191;
-   while (sheets.some(sheet => sheet.properties.sheetId === tripSheetId)) tripSheetId++;
-   requests.push({addSheet:{properties:{sheetId:tripSheetId,title:'Gospel trips'}}});
- }
- requests.push(
-   {repeatCell:{range:{sheetId:tripSheetId,startRowIndex:0,endRowIndex:100,startColumnIndex:0,endColumnIndex:4},cell:{},fields:'userEnteredValue'}},
-   {updateCells:{start:{sheetId:tripSheetId,rowIndex:0,columnIndex:0},rows:tripRows.map(row=>({values:row.map(cell)})),fields:'userEnteredValue'}},
-   ...gospelTripsFormatting(tripSheetId, tripRows.length)
- );
- const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({requests})});
- if (!response.ok) throw Error(`Sheets update failed (${response.status}): ${await response.text()}`);
- console.log(JSON.stringify({registrations:records.length,complete,completeAttendees,nights}));
+const {sheetId:tripSheetId} = getOrAddSheet(sheets, requests, 'Gospel trips', 169122191);
+requests.push(replaceValues(tripSheetId, 0, 100, 0, 4, tripRows), ...gospelTripsFormatting(tripSheetId, tripRows.length));
+const rosters = adultRosterRows(rosterEntries, date);
+for (const roster of rosters) addRosterRequests(sheets, requests, roster);
+
+const summary = {
+  registrations:records.length, complete, completeAttendees, nights,
+  rosters:rosters.map(({title,rows,numericStart,childEnd}) => ({
+    title, registrations:rows.length-4,
+    adults:rows.slice(4).reduce((total,row) => total + row[numericStart], 0),
+    children:rows.slice(4).reduce((total,row) => total + row.slice(numericStart+1,childEnd).reduce((sum,count) => sum + count, 0), 0),
+    missingContacts:rows.slice(4).filter(row => row[numericStart-1] === 'Name unavailable').length,
+  })),
+};
+if (!prepare) {
+  const response = await fetch(`${api}:batchUpdate`, {
+    method:'POST', headers:{...headers,'Content-Type':'application/json'}, body:JSON.stringify({requests}),
+  });
+  if (!response.ok) throw Error(`Sheets update failed (${response.status}): ${await response.text()}`);
 }
+console.log(JSON.stringify(prepare ? {requests,summary} : summary));

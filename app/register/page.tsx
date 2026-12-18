@@ -1,5 +1,6 @@
 "use client";
-import { ConferenceHotelRate, hiltonGroupBookingUrl } from "../components/ConferenceHotelRate";
+import { ConferenceHotelDeadline, ConferenceHotelRate, hiltonGroupBookingUrl } from "../components/ConferenceHotelRate";
+import { GospelTripHotelDetails, gospelTripHotels } from "../components/GospelTripHotel";
 import {Captcha} from "../components/RegistrationCaptcha";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./registration.css";
@@ -89,6 +90,7 @@ export default function Register() {
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
   const activeChildren = f.children.filter(hasChildDetails);
+  const tripCity = f.fields.tripCity === "Wilmington" || f.fields.tripCity === "Charleston" ? f.fields.tripCity : undefined;
   const visibleSteps = [0, ...(Number(f.fields.kids) > 0 || f.children.length ? [1] : []), ...(activeChildren.length ? [2] : []), 3, 4];
   const version = useRef(0);
   const writes = useRef(Promise.resolve());
@@ -97,6 +99,7 @@ export default function Register() {
   const immediate = useRef(false);
   const dirty = useRef(false);
   const [opening,setOpening]=useState(true);
+  const [preview,setPreview]=useState(false);
   const [captcha,setCaptcha]=useState("");
   const [captchaVersion,resetCaptcha]=useState(0);
   const verificationError=useCallback(()=>{setCaptcha("");say("Verification could not load. Please retry.");},[]);
@@ -119,6 +122,14 @@ export default function Register() {
     const params = new URLSearchParams(hash);
     // Defer redemption until the mount survives React strict-mode replay.
     const start = async () => {
+      if (process.env.NODE_ENV === "development" && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+        const query = new URLSearchParams(location.search);
+        if (query.get("preview") === "1") {
+          setPreview(true);
+          if (query.get("step") === "trips") go(3);
+          return;
+        }
+      }
       let t = sessionStorage.getItem("family-session") || "";
       let data;
       if (params.has("token")) {
@@ -207,6 +218,11 @@ export default function Register() {
     }
   }
   const persist = useCallback((snapshot:Family) => {
+    if (preview) {
+      dirty.current = false;
+      say("Preview changes kept on this page.");
+      return Promise.resolve();
+    }
     const revision=editRevision.current;
     const write=writes.current.then(async()=>{
       const next=serialize(snapshot);
@@ -227,7 +243,7 @@ export default function Register() {
     });
     writes.current=write.catch(()=>{});
     return write;
-  },[token]);
+  },[token,preview]);
   const flush=useCallback((snapshot:Family)=>persist(snapshot).catch(e=>say("Changes not saved. "+e.message)),[persist]);
   useEffect(()=>{
     if(immediate.current){immediate.current=false;void flush(f);}
@@ -256,11 +272,12 @@ export default function Register() {
         }}>Carolinas Blending Conference</Link>
         <p>Myrtle Beach · January 15–17, 2027</p>
         <h1>Registration</h1>
+        <ConferenceHotelDeadline />
       </header>
       <div role="status" aria-live="polite" className={opening || busy || msg ? "registration-notice" : undefined}>
-        {opening ? "Opening your registration… Please keep this page open." : busy && !token ? "Sending your registration email…" : msg}
+        {opening ? "Opening your registration… Please keep this page open." : busy && !token && !preview ? "Sending your registration email…" : msg}
       </div>
-      {opening ? null : !token ? (
+      {opening ? null : !token && !preview ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -284,8 +301,9 @@ export default function Register() {
       ) : (
         <fieldset disabled={busy} onBlur={e=>{if(dirty.current && e.target.matches("input,select,textarea"))void flush(f);}}>
           <legend>
-            {email} · {status === "complete" ? "Complete" : "Incomplete"}
+            {preview ? "Local preview" : email} · {(preview ? remaining.length === 0 : status === "complete") ? "Complete" : "Incomplete"}
           </legend>
+          {preview && <p>Preview only. Changes are kept in this page and are lost when you reload.</p>}
           {dirty.current && msg && !["Editing…","Saving…"].includes(msg) && <button onClick={()=>void flush(f)}>Retry save</button>}
           {remaining.length > 0 && <aside className="registration-remaining" aria-labelledby="remaining-title">
             <strong id="remaining-title">Still needed to complete registration</strong>
@@ -439,7 +457,7 @@ export default function Register() {
                 Ellie covering January 15 or 16. You can save and come back
                 after booking.
               </p>
-              <ConferenceHotelRate />
+              <ConferenceHotelRate showPhoneBooking />
               <button
                 onClick={() =>
                   action(async () => {
@@ -496,9 +514,17 @@ export default function Register() {
                       tripChildren:city==="Not attending"?"":current.fields.tripChildren || "0"}}))}/> {city}
                 </label>)}
               </fieldset>
-              {f.fields.tripCity && <>
+              {tripCity && <>
                 {input("tripAdults","Adults attending the trip",undefined,"number")}
                 {input("tripChildren","Children attending the trip (including youth)",undefined,"number")}
+                <section className="gospel-trip-hotel" aria-labelledby="gospel-trip-hotel-heading">
+                  <h3 id="gospel-trip-hotel-heading">{tripCity} hotel · January 17–18</h3>
+                  <GospelTripHotelDetails city={tripCity} showPhoneBooking />
+                  <p>Guests make and pay for their own reservations. No confirmation number is needed for the gospel trip hotel.</p>
+                  <a className="hotel-booking-link" href={gospelTripHotels[tripCity].bookingUrl} target="_blank" rel="noopener noreferrer">
+                    {gospelTripHotels[tripCity].bookingLabel} ↗
+                  </a>
+                </section>
               </>}
             </>
           )}
@@ -539,6 +565,10 @@ export default function Register() {
           <button
             onClick={() => action(async () => {
               if(dirty.current) await save(step);
+              if (preview) {
+                location.assign(location.pathname);
+                return;
+              }
               sessionStorage.removeItem("family-session");
               session("");
               set(blank);
@@ -546,11 +576,11 @@ export default function Register() {
               say("");
             })}
           >
-            Sign out
+            {preview ? "Exit preview" : "Sign out"}
           </button>
-          <div className="registration-community">
+          {!preview && <div className="registration-community">
           {invite ? <a className="family-whatsapp" href={invite} target="_blank" rel="noopener noreferrer">Join the conference WhatsApp ↗</a> : inviteFailed ? <button type="button" onClick={()=>retryInvite(v=>v+1)}>Retry loading WhatsApp invitation</button> : <p>Loading WhatsApp invitation…</p>}
-          </div>
+          </div>}
           </footer>
         </fieldset>
       )}
