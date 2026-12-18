@@ -6,21 +6,21 @@ Keep entries brief. Do not copy message bodies, registration links or tokens, co
 
 ## Open cases
 
-Last reviewed: December 18, 2026. Drafts have not been sent.
+Last reviewed: December 18, 2026. See each case for its current reply status.
 
 | Received | Contact | Request | Status and next action |
 | --- | --- | --- | --- |
 | Dec 18 | Laura L. | Hotel reservation reported in response to incomplete registration reminder. | Her image shows a hotel confirmation and Jan 15 arrival, but no checkout date. On Dec 18 the registration was a draft with no room. Sent a reply Dec 18 with a newly generated personal link; it expires after seven days and replaces older links. Await her response or registration update. Drafts remain in Outlook; do not send them. |
 | Dec 17 | Ruth C. | How to obtain a hotel confirmation number. | Sent a reply Dec 18 asking her to check her email and explaining reconciliation. Await her response or registration update. Drafts remain in Outlook; do not send them. |
-| Dec 15 | Natalie U. | Cannot complete registration because she is not staying at the hotel. | [Draft ready](https://outlook.office365.com/owa/?ItemID=AAkALgAAAAAAHYQDEapmEc2byACqAC%2FEWg0AGcHBnvdoDUCgLfiYlHZ7cgAA4MdtygAA&exvsurl=1&viewmodel=ReadMessageItem); review and send, then follow up with serving ones as needed. |
+| Dec 15 | Natalie U. | Cannot complete registration because she is not staying at the hotel. | Marked offsite Dec 18. Registration remains a draft because trip adult count exceeds conference adult count. Sent a reply asking her to clarify both counts; await her response. Earlier draft remains in Outlook; do not send it. |
 | Dec 14 | Zee G. | Cannot attend; requests an end to registration reminders. | Reply sent Dec 18 asking whether her plans changed. On Dec 18 the matching conference registration was **complete**. Hotel reservation status is unknown. Earlier drafts remain in Outlook; do not send them. Await her answer before further action. |
-| Dec 11 | Christine L. | Reply to incomplete registration reminder contained an inline image. | [Draft ready](https://outlook.office365.com/owa/?ItemID=AAkALgAAAAAAHYQDEapmEc2byACqAC%2FEWg0AGcHBnvdoDUCgLfiYlHZ7cgAA4Mdt0wAA&exvsurl=1&viewmodel=ReadMessageItem); inspect image and registration before sending because image contents were not available in the review. |
 | Dec 9 | Joanna | Asked where Wilmington coordination will be held and where to book a hotel. | [Draft ready](https://outlook.office365.com/owa/?ItemID=AAkALgAAAAAAHYQDEapmEc2byACqAC%2FEWg0AGcHBnvdoDUCgLfiYlHZ7cgAA4MdtzgAA&exvsurl=1&viewmodel=ReadMessageItem); review and send. |
 
 ## Previously handled
 
 | Received | Contact | Outcome |
 | --- | --- | --- |
+| Dec 11 | Christine L. | Registration status verified complete, with first completion on Dec 13. No sent reply was found; an older draft remains in Outlook and should not be sent without review. |
 | Dec 12 | Niwei C. | Cancellation was confirmed in a [sent reply](https://outlook.office365.com/owa/?ItemID=AAMkADhmMmNiN2UzLTk4MjQtNDIxNS1hZWE1LWM3NjRmY2UwODQwNwBGAAAAAADk1Qj0nd%2BNQKfL3KuiVwfeBwAZwcGe92gNQKAt%2BJiUdntyAAAAAAEJAAAZwcGe92gNQKAt%2BJiUdntyAADf4ZWRAAA%3D&exvsurl=1&viewmodel=ReadMessageItem) on Dec 13. |
 | Dec 9 | Chelsea A. | Registration confusion addressed in a [sent reply](https://outlook.office365.com/owa/?ItemID=AAMkADhmMmNiN2UzLTk4MjQtNDIxNS1hZWE1LWM3NjRmY2UwODQwNwBGAAAAAADk1Qj0nd%2BNQKfL3KuiVwfeBwAZwcGe92gNQKAt%2BJiUdntyAAAAAAEJAAAZwcGe92gNQKAt%2BJiUdntyAADai09BAAA%3D&exvsurl=1&viewmodel=ReadMessageItem) on Dec 9. Older duplicate drafts remain in Outlook; do not send them. |
 
