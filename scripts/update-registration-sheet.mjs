@@ -31,7 +31,7 @@ let cursor;
 do {
   const page = await client.send(new ScanCommand({TableName: table, ConsistentRead: true, ExclusiveStartKey: cursor,
     FilterExpression: 'begins_with(pk, :prefix) AND sk = :year',
-    ProjectionExpression: '#status, household, rooms, trip', ExpressionAttributeNames: {'#status': 'status'},
+    ProjectionExpression: '#status, household, rooms, trip, hotelSource', ExpressionAttributeNames: {'#status': 'status'},
     ExpressionAttributeValues: {':prefix': {S:'FAMILY#'}, ':year': {S:'YEAR#2027'}}}));
   records.push(...(page.Items || []).map(unmarshall).filter(record => record.status !== 'cancelled'));
   cursor = page.LastEvaluatedKey;
@@ -70,6 +70,7 @@ for (const record of records) {
     tripCity:trip.tripCity,
     tripCounts,
     rooms,
+    offsite: record.hotelSource === "offsite",
   });
   if (record.status === 'complete') { complete++; completeAttendees += values.reduce((a,b)=>a+b,0); }
   for (const room of rooms) {
@@ -92,6 +93,7 @@ const rows = [
  ['Registration status'],['Complete',complete],['Incomplete',records.length-complete],
  [`YP: middle and high school students. ${missingCounts} registrations have no saved attendee counts.`],
  ['Gainesville without a state was grouped with Gainesville, Florida.'],
+ ['Offsite registrations', records.filter(record => record.hotelSource === 'offsite').length],
  ['Hotel room nights'],['Night of January 15, 2027',nights[0]],['Night of January 16, 2027',nights[1]],
  ['Total saved room nights',nights[0]+nights[1]],
  [`${missingRoomDates} room entries have missing or invalid check-in or checkout dates.`]

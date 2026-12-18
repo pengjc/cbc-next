@@ -246,7 +246,7 @@ export async function handler(e) {
     const stored=old?unmarshall(old):null;
     const version=stored?.version||0;
     const previous=stored?form(stored):null;
-    if(method==="GET")return reply(200,{family:previous,version,status:stored?.status||"draft",email:claims.email});
+    if(method==="GET")return reply(200,{family:previous,version,status:stored?.status||"draft",offsite:stored?.hotelSource === "offsite",email:claims.email});
     if(method!=="PATCH")return reply(405,{});
     if(stored?.status === "cancelled") return reply(409,{error:"This registration was cancelled. Contact the conference to register again."});
     if(b.version!==version)return reply(409,{error:"Registration changed. Reload before editing."});
@@ -255,7 +255,7 @@ export async function handler(e) {
     if (stored && paths(stored, next).length === 0)
       return reply(200, { version, status: stored.status, receipt: true });
     const f=form(next);
-    const status=missing(f).length?"draft":"complete";
+    const status=missing(f,{offsite:stored?.hotelSource === "offsite"}).length?"draft":"complete";
     const numbers = (rooms) =>
       rooms.map((r) => roomKey(r.number || "")).filter(Boolean);
     const after = numbers(f.rooms);
@@ -263,7 +263,7 @@ export async function handler(e) {
       return reply(422, { errors: ["Each room number must be unique."] });
     const stamp = new Date().toISOString();
     const firstCompletion=status==="complete" && !stored?.firstCompletedAt;
-    Object.assign(next,{email:claims.email,status,version:version+1,createdAt:stored?.createdAt||stamp,updatedAt:stamp,hotelSource:"reported_by_family"});
+    Object.assign(next,{email:claims.email,status,version:version+1,createdAt:stored?.createdAt||stamp,updatedAt:stamp,hotelSource:stored?.hotelSource === "offsite" ? "offsite" : "reported_by_family"});
     if(firstCompletion)next.firstCompletedAt=stamp;
     const names={},values={},sets=[],removes=[];
     for(const [path,value] of paths(stored||{},next)){

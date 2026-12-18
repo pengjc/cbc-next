@@ -9,33 +9,31 @@ export const roomKey = (value) => value.trim().toUpperCase();
 const hasValue = (value) => Array.isArray(value) ? value.some(hasValue) : typeof value === "string" ? Boolean(value.trim()) : value != null;
 export const hasChildDetails = (child) => ["first", "last", "gender", "age", "grade", "notes", "meetings", "pickupOverride"].some(key => hasValue(child[key]));
 export const hasRoomDetails = (room) => ["guest", "number", "arrival", "departure"].some(key => hasValue(room[key]));
-export function missing(family) {
+export function registrationIssues(family, { offsite = false } = {}) {
   const errors = [];
+  const add = (step, message) => errors.push({step, message});
   const children = family.children.filter(hasChildDetails);
   const rooms = family.rooms.filter(hasRoomDetails);
-  if (
-    !present(family.name) ||
-    !present(family.locality) ||
-    (family.locality === "Other" && !present(family.other))
-  )
-    errors.push("Enter the primary contact and locality.");
+  if (!present(family.name)) add("Attendees", "Enter the primary contact name.");
+  if (!present(family.locality) || (family.locality === "Other" && !present(family.other)))
+    add("Attendees", "Enter your locality.");
   const { adults, youth, kids, underKindergarten } = family;
   const counts = [adults, youth, kids, underKindergarten].map(blankAsZero);
   const [adultCount, youthCount, kidsCount, underKindergartenCount] = counts.map(Number);
   if (!counts.every(count))
-    errors.push("Under Attendees, enter whole numbers from 0 to 999 or leave a count blank for zero.");
+    add("Attendees", "Please enter whole numbers from 0 to 999 or leave a count blank for zero.");
   else if (!counts.some(Number))
-    errors.push("Under Attendees, enter at least one person attending the conference. Blank counts are treated as zero.");
+    add("Attendees", "Please enter at least one person attending the conference. Blank counts are treated as zero.");
   if (count(blankAsZero(kids)) && kidsCount < children.length)
-    errors.push(`You listed ${kidsCount} K–6 children and added ${children.length} childcare cards. Update the K–6 count under Attendees or remove extra cards under Children.`);
+    add("Attendees", `You listed ${kidsCount} K–6 children and added ${children.length} childcare cards. Update the K–6 count under Attendees or remove extra cards under Children.`);
   if (children.length && !present(family.mobile))
-    errors.push("Enter a guardian mobile number.");
+    add("Pickup", "Enter a guardian mobile number.");
   for (const [name, phone] of [
     ["guardian", "guardianPhone"],
     ["pickup", "pickupPhone"],
   ]) {
     if (Boolean(family[name]) !== Boolean(family[phone]))
-      errors.push("Enter both name and phone for each additional contact.");
+      add("Pickup", `Enter both name and phone for the ${name === "guardian" ? "second guardian" : "authorized pickup person"}.`);
   }
   for (const [i, c] of family.children.entries()) {
     if (!hasChildDetails(c)) continue;
@@ -50,12 +48,12 @@ export function missing(family) {
       !c.meetings.length ||
       !c.meetings.every((m) => ["satAM", "satPM", "sunAM"].includes(m))
     )
-      errors.push(
+      add("Children",
         "Complete the details and meetings for child " + (i + 1) + ".",
       );
   }
   if (
-    !rooms.length ||
+    !offsite && (!rooms.length ||
     !rooms.some(
       (r) =>
         day(r.arrival) &&
@@ -63,20 +61,21 @@ export function missing(family) {
         r.arrival < "2027-01-17" &&
         r.departure > "2027-01-15" &&
         r.arrival < r.departure,
-    )
+    ))
   )
-    errors.push("Add a Hilton reservation covering January 15 or 16.");
-  if (
-    rooms.some(
-      (r) =>
-        !present(r.guest) ||
-        !present(r.number) ||
-        !day(r.arrival) ||
-        !day(r.departure) ||
-        r.departure <= r.arrival,
-    )
-  )
-    errors.push("Under Hotel & trips, enter the booking name, Hilton confirmation number, check-in and checkout for each room. Checkout must follow check-in.");
+    add("Hotel & trips", "Add a Hilton reservation covering January 15 or 16.");
+  for (const [i, room] of family.rooms.entries()) {
+    if (!hasRoomDetails(room)) continue;
+    const required = [];
+    if (!present(room.guest)) required.push("booking name");
+    if (!present(room.number)) required.push("Hilton confirmation number");
+    if (!day(room.arrival)) required.push("check-in date");
+    if (!day(room.departure)) required.push("checkout date");
+    if (required.length) add("Hotel & trips", `Room ${i + 1}: enter ${required.join(", ")}.`);
+    else if (room.departure <= room.arrival) add("Hotel & trips", `Room ${i + 1}: checkout must follow check-in.`);
+  }
+  const roomNumbers = rooms.filter(room => present(room.number)).map(room => roomKey(room.number));
+  if (new Set(roomNumbers).size !== roomNumbers.length) add("Hotel & trips", "Each room needs a different confirmation number. Remove duplicate reservations.");
   if (family.tripCity) {
     const tripCounts = [family.tripAdults, family.tripChildren].map(blankAsZero);
     const [adults, children] = tripCounts.map(Number);
@@ -84,10 +83,11 @@ export function missing(family) {
         !tripCounts.every(count) ||
         adults + children < 1 || adults > adultCount ||
         children > kidsCount + youthCount + underKindergartenCount) {
-      errors.push("Choose one gospel trip and enter adult and child counts within your registration totals.");
+      add("Hotel & trips", "Choose one gospel trip and enter adult and child counts within your registration totals.");
     }
   } else if (Number(family.tripAdults || 0) || Number(family.tripChildren || 0)) {
-    errors.push("Choose a gospel trip for the participants listed.");
+    add("Hotel & trips", "Choose a gospel trip for the participants listed.");
   }
   return errors;
 }
+export const missing = (family, options) => registrationIssues(family, options).map(issue => issue.message);

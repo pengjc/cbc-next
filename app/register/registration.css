@@ -104,4 +104,7 @@
 .family-page .hotel-booking-link:focus-visible { outline: 2px solid #184e48; outline-offset: 3px; }
 .registration-remaining { background: #fff7e4; border-left: .3rem solid #ab6816; padding: .8rem 1rem; margin: .75rem 0; color: #493413; }
 .registration-remaining ul { list-style: disc; padding-left: 1.3rem; margin: .4rem 0 0; }
+.family-page .registration-issue-link { background: transparent; color: #73480e; padding: .2rem 0; margin: 0 .25rem 0 0; font-weight: 700; text-decoration: underline; }
+.family-page .registration-issue-link:focus-visible { outline: 2px solid #73480e; outline-offset: 2px; }
+.registration-step-warning { font-size: .8em; font-weight: 600; }
 .registration-community { border-top: 1px solid #bdcec7; margin-top: 1rem; padding-top: .5rem; }

@@ -8,16 +8,16 @@ export function adultRosterRows(entries, date) {
   const scope = `Last refreshed ${date}. Includes complete and incomplete registrations.`;
   return [
     {
-      title: 'Conference adult roster', sheetId: 169122192, widths: [205, 235, 80, 150, 75, 130, 220], numericStart: 2, childEnd: 6,
+      title: 'Conference adult roster', sheetId: 169122192, widths: [205, 235, 80, 150, 75, 130, 220, 150], numericStart: 2, childEnd: 6,
       rows: [
         ['2027 conference adult roster'],
         ['Each row shows the registration contact, attendee counts, and number of distinct hotel confirmations reported.'],
         [scope],
-        ['Locality', 'Registration contact', 'Adults', 'Youth (middle/high)', 'K–6', 'Younger than K', 'Hotel confirmation count'],
+        ['Locality', 'Registration contact', 'Adults', 'Youth (middle/high)', 'K–6', 'Younger than K', 'Hotel confirmation count', 'Hotel arrangement'],
         ...conference.map(entry => {
           const confirmationNumbers = entry.rooms.map(room => String(room.number ?? '').trim().toUpperCase());
           const confirmationCount = new Set(confirmationNumbers.filter(Boolean)).size;
-          return [entry.locality, entry.contact, ...entry.conferenceCounts, confirmationCount];
+          return [entry.locality, entry.contact, ...entry.conferenceCounts, confirmationCount, entry.offsite ? "Offsite" : "Hotel required"];
         }),
       ],
     },

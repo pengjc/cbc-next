@@ -5,8 +5,8 @@ import {Captcha} from "../components/RegistrationCaptcha";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./registration.css";
 import Link from "next/link";
-import {changes} from "../../infra/signup/function/record.mjs";
-import {missing, hasChildDetails, hasRoomDetails} from "../../infra/signup/function/family.mjs";
+import { saveRegistrationPatch } from "./save-registration.mjs";
+import {registrationIssues, hasChildDetails, hasRoomDetails} from "../../infra/signup/function/family.mjs";
 
 type Fields = Record<string, string>;
 type Child = Fields & { id: string };
@@ -90,16 +90,19 @@ export default function Register() {
     [msg, say] = useState(""),
     [busy, wait] = useState(false);
   const activeChildren = f.children.filter(hasChildDetails);
+  const hasPickupDetails = ["guardian", "guardianPhone", "pickup", "pickupPhone"].some(key => f.fields[key]);
   const tripCity = f.fields.tripCity === "Wilmington" || f.fields.tripCity === "Charleston" ? f.fields.tripCity : undefined;
-  const visibleSteps = [0, ...(Number(f.fields.kids) > 0 || f.children.length ? [1] : []), ...(activeChildren.length ? [2] : []), 3, 4];
+  const visibleSteps = [0, ...(Number(f.fields.kids) > 0 || f.children.length ? [1] : []), ...(activeChildren.length || hasPickupDetails ? [2] : []), 3, 4];
   const version = useRef(0);
   const writes = useRef(Promise.resolve());
   const editRevision = useRef(0);
   const acknowledged = useRef(serialize(blank));
   const immediate = useRef(false);
   const dirty = useRef(false);
+  const [offsite,setOffsite]=useState(false);
   const [opening,setOpening]=useState(true);
   const [preview,setPreview]=useState(false);
+  const [receiptFailed,setReceiptFailed]=useState(false);
   const [captcha,setCaptcha]=useState("");
   const [captchaVersion,resetCaptcha]=useState(0);
   const verificationError=useCallback(()=>{setCaptcha("");say("Verification could not load. Please retry.");},[]);
@@ -153,8 +156,12 @@ export default function Register() {
       address(data.email);
       version.current = data.version;
       mark(data.status);
+      setOffsite(data.offsite === true);
       acknowledged.current=data.family || serialize(blank);
       if (data.family) {
+        const outstanding = registrationIssues(data.family, {offsite:data.offsite === true});
+        const firstMissing = outstanding.length ? steps.indexOf(outstanding[0].step) : 4;
+        go(firstMissing >= 0 ? firstMissing : 0);
         const { children, rooms, ...fields } = data.family;
         set({
           fields,
@@ -225,29 +232,45 @@ export default function Register() {
     }
     const revision=editRevision.current;
     const write=writes.current.then(async()=>{
+      if (revision !== editRevision.current) return;
       const next=serialize(snapshot);
-      const patch=changes(acknowledged.current,next);
-      let receipt=true;
-      if(patch.length){
-        say("Saving…");
-        const result=await api("/2027/me","PATCH",{version:version.current,changes:patch},token);
+      let result;
+      try {
+        result = await saveRegistrationPatch({
+          before: acknowledged.current, next, version: version.current,
+          sendPatch: (patch: unknown) => {
+            say("Saving…");
+            return api("/2027/me", "PATCH", patch, token);
+          },
+          readRegistration: () => api("/2027/me", "GET", undefined, token),
+        });
+      } catch (error) {
+        throw Error("Changes not saved. " + (error instanceof Error ? error.message : "Please try again."));
+      }
+      if(result){
         acknowledged.current=next;
         version.current=result.version;
         mark(result.status);
-        receipt=result.receipt!==false;
+        if (result.receipt === false) setReceiptFailed(true);
       }
       if(revision===editRevision.current){
         dirty.current=false;
-        say(receipt?"Changes saved.":"Changes saved. The confirmation email could not be sent.");
+        say("Changes saved.");
       }
     });
     writes.current=write.catch(()=>{});
     return write;
   },[token,preview]);
-  const flush=useCallback((snapshot:Family)=>persist(snapshot).catch(e=>say("Changes not saved. "+e.message)),[persist]);
+  const flush=useCallback((snapshot:Family)=>{
+    const revision = editRevision.current;
+    return persist(snapshot).catch(e=>{if(revision===editRevision.current)say(e.message);});
+  },[persist]);
   useEffect(()=>{
-    if(immediate.current){immediate.current=false;void flush(f);}
-  },[f,flush]);
+    if (!dirty.current || (!token && !preview)) return;
+    if(immediate.current){immediate.current=false;void flush(f);return;}
+    const timer = setTimeout(() => void flush(f), 800);
+    return () => clearTimeout(timer);
+  },[f,flush,token,preview]);
 
   useEffect(()=>{
     function warn(event:BeforeUnloadEvent){if(dirty.current){event.preventDefault();event.returnValue="";}}
@@ -256,10 +279,23 @@ export default function Register() {
   },[]);
 
   const payload=serialize(f);
-  const remaining = missing(payload);
+  const remaining = registrationIssues(payload, {offsite});
+  const savedComplete = !preview && status === "complete" && !dirty.current && remaining.length === 0;
+  function showStep(next:number){
+    go(next);
+    window.scrollTo({top:0,behavior:"instant"});
+  }
+  async function navigate(next:number){
+    if(dirty.current)await flush(f);
+    showStep(next);
+  }
   async function save(next:number){
     if(dirty.current)await persist(f);
-    go(next);
+    if(next !== step) showStep(next);
+  }
+  async function finish(){
+    await persist(f);
+    showStep(4);
   }
   return (
     <main className="family-page">
@@ -274,8 +310,8 @@ export default function Register() {
         <h1>Registration</h1>
         <ConferenceHotelDeadline />
       </header>
-      <div role="status" aria-live="polite" className={opening || busy || msg ? "registration-notice" : undefined}>
-        {opening ? "Opening your registration… Please keep this page open." : busy && !token && !preview ? "Sending your registration email…" : msg}
+      <div role="status" aria-live="polite" className={opening || busy || msg || savedComplete ? "registration-notice" : undefined}>
+        {opening ? "Opening your registration… Please keep this page open." : busy && !token && !preview ? "Sending your registration email…" : savedComplete ? receiptFailed ? "Registration complete. Your details are saved, but the confirmation email could not be sent." : "Registration complete! Your details are saved." : msg}
       </div>
       {opening ? null : !token && !preview ? (
         <form
@@ -299,24 +335,28 @@ export default function Register() {
           <button disabled={busy || !email || !captcha}>Email me a new link</button>
         </form>
       ) : (
-        <fieldset disabled={busy} onBlur={e=>{if(dirty.current && e.target.matches("input,select,textarea"))void flush(f);}}>
+        <fieldset disabled={busy}>
           <legend>
-            {preview ? "Local preview" : email} · {(preview ? remaining.length === 0 : status === "complete") ? "Complete" : "Incomplete"}
+            {preview ? "Local preview" : email} · {savedComplete ? "Complete" : dirty.current ? "Unsaved changes" : "Incomplete"}
           </legend>
           {preview && <p>Preview only. Changes are kept in this page and are lost when you reload.</p>}
+          {savedComplete && <p>You can return here to view or update your completed registration.</p>}
           {dirty.current && msg && !["Editing…","Saving…"].includes(msg) && <button onClick={()=>void flush(f)}>Retry save</button>}
           {remaining.length > 0 && <aside className="registration-remaining" aria-labelledby="remaining-title">
             <strong id="remaining-title">Still needed to complete registration</strong>
-            <ul>{remaining.map(message => <li key={message}>{message}</li>)}</ul>
+            <ul>{remaining.map(({step: section, message}) => <li key={message}>
+              <button type="button" className="registration-issue-link" onClick={()=>action(()=>navigate(steps.indexOf(section)))}>{section}</button>
+              {" "}{message}
+            </li>)}</ul>
           </aside>}
           <nav>
             {visibleSteps.map((i) => (
               <button
                 key={i}
                 aria-current={i === step ? "step" : undefined}
-                onClick={() => action(() => save(i))}
+                onClick={() => action(() => navigate(i))}
               >
-                {steps[i]}
+                {steps[i]}{remaining.some(issue => issue.step === steps[i]) && <span className="registration-step-warning"> · Needs attention</span>}
               </button>
             ))}
           </nav>
@@ -421,7 +461,7 @@ export default function Register() {
             </>
           )}
           {step === 2 &&
-            (activeChildren.length ? (
+            (activeChildren.length || hasPickupDetails ? (
               <>
                 <p>Primary guardian · {f.fields.name}</p>
                 {input("mobile", "Guardian mobile number", undefined, "tel")}
@@ -505,6 +545,8 @@ export default function Register() {
               >
                 Add a reservation
               </button>
+              <button type="button" onClick={()=>action(finish)}>{savedComplete || remaining.length ? "Save registration" : "Complete registration"}</button>
+              <p>Save your hotel details here. You can also review your gospel trip selection below before completing registration.</p>
               <h3>Monday gospel trips · January 18</h3>
               <fieldset className="trip-choice"><legend>Which gospel trip will you attend?</legend>
                 {["Wilmington","Charleston","Not attending"].map(city=><label key={city}>
@@ -559,8 +601,10 @@ export default function Register() {
             </>
           )}
           <footer>
-            {step>0 && <button onClick={()=>action(()=>save(visibleSteps[visibleSteps.indexOf(step)-1] ?? 0))}>Back</button>}
-            {step<4 && <button onClick={()=>action(()=>save(visibleSteps[visibleSteps.indexOf(step)+1] ?? 4))}>{step===3?"Review":"Next"}</button>}
+            {step>0 && <button onClick={()=>action(()=>navigate(visibleSteps[visibleSteps.indexOf(step)-1] ?? 0))}>Back</button>}
+            {step<3 && <button onClick={()=>action(()=>navigate(visibleSteps[visibleSteps.indexOf(step)+1] ?? 4))}>Next</button>}
+            {step===3 && <button onClick={()=>action(()=>navigate(4))}>Review</button>}
+            {step>=3 && <button onClick={()=>action(finish)}>{savedComplete || remaining.length ? "Save registration" : "Complete registration"}</button>}
 
           <button
             onClick={() => action(async () => {
@@ -572,6 +616,7 @@ export default function Register() {
               sessionStorage.removeItem("family-session");
               session("");
               set(blank);
+              setReceiptFailed(false);
               go(0);
               say("");
             })}

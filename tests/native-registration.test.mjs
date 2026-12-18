@@ -42,7 +42,7 @@ test("only first completion sends a receipt, including after release and reclaim
   });
   const id = randomUUID();
   const draft = {name:"Test", locality:"Charlotte", adults:"1", youth:"0", kids:"0", children:[],
-    rooms:[{id,guest:"Test",number:"0001",arrival:"2027-01-15",departure:"2027-01-17"}]};
+    rooms:[{id,guest:"Test",number:"",arrival:"2027-01-15",departure:"2027-01-17"}]};
   async function patch(ops) {
     const res = await handler({rawPath:"/registration/2027/me",requestContext:{http:{method:"PATCH"},
       authorizer:{jwt:{claims:{sub:"test",email:"test@example.com",token_use:"id",email_verified:true}}}},
@@ -53,10 +53,13 @@ test("only first completion sends a receipt, including after release and reclaim
     if (data.status==="complete") stored.firstCompletedAt ??= "initial";
     return data.status;
   }
-  assert.equal(await patch(changes(form(),draft)), "complete");
+  assert.equal(await patch(changes(form(),draft)), "draft");
+  assert.equal(mail,0);
   const number=value=>[{group:"rooms",id,field:"number",value}];
+  assert.equal(await patch(number("0001")), "complete");
+  assert.equal(form(stored).rooms[0].number,"0001");
   await patch(number("0001"));
-  assert.equal(writes,1);
+  assert.equal(writes,2);
   assert.equal(await patch(number("")), "draft");
   assert.equal(await patch(number("0001")), "complete");
   assert.equal(mail,1);

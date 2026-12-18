@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { missing } from "../infra/signup/function/family.mjs";
+import { missing, registrationIssues } from "../infra/signup/function/family.mjs";
 const family = {
   name: "Parent",
   locality: "Charlotte",
@@ -38,12 +38,21 @@ test("children younger than kindergarten count toward attendance and the trip, b
 });
 test("removing the room returns the family to incomplete", () =>
   assert.ok(missing({ ...family, rooms: [] }).length));
+test("a returning family sees the exact room field and section still required", () => {
+  const returning = { ...family, rooms: [{ ...family.rooms[0], number: "" }] };
+  assert.deepEqual(registrationIssues(returning), [
+    { step: "Hotel & trips", message: "Room 1: enter Hilton confirmation number." },
+  ]);
+  assert.deepEqual(registrationIssues(family), []);
+  const duplicate = { ...family, rooms: [family.rooms[0], { ...family.rooms[0], number: " 123 " }] };
+  assert.match(registrationIssues(duplicate)[0].message, /different confirmation number/);
+});
 test("blank extra cards do not block completion, but started cards do", () => {
   const blankRoom = { id: "room", guest: "  ", number: "", arrival: "", departure: "" };
   const blankChild = { id: "child", first: "", meetings: [], notes: "  " };
   assert.deepEqual(missing({ ...family, rooms: [...family.rooms, blankRoom], children: [blankChild] }), []);
   assert.match(missing({ ...family, rooms: [blankRoom] })[0], /Add a Hilton reservation/);
-  assert.match(missing({ ...family, rooms: [...family.rooms, { ...blankRoom, guest: "Parent" }] })[0], /booking name/);
+  assert.match(missing({ ...family, rooms: [...family.rooms, { ...blankRoom, guest: "Parent" }] })[0], /Room 2: enter Hilton confirmation number, check-in date, checkout date/);
   assert.match(missing({ ...family, children: [{ ...blankChild, first: "Child" }] }).join(" "), /guardian mobile number/);
   assert.match(missing({ ...family, children: [{ ...blankChild, meetings: ["satAM"] }] }).join(" "), /details and meetings for child 1/);
   assert.match(missing({ ...family, children: [{ ...blankChild, notes: "Allergy" }] }).join(" "), /details and meetings for child 1/);

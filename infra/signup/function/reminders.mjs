@@ -44,7 +44,7 @@ export async function handler() {
         await db.send(new UpdateItemCommand({TableName,Key:reminderKey,UpdateExpression:"SET #state=:idle",ExpressionAttributeNames:{"#state":"state"},ExpressionAttributeValues:{":idle":S("idle")}}));
         continue;
       }
-      const missingItems = missing(form(record));
+      const missingItems = missing(form(record), {offsite:record.hotelSource === "offsite"});
       if (!missingItems.length) {
         await db.send(new UpdateItemCommand({TableName,Key:reminderKey,UpdateExpression:"SET #state=:idle",ExpressionAttributeNames:{"#state":"state"},ExpressionAttributeValues:{":idle":S("idle")}}));
         continue;
