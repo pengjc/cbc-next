@@ -4,7 +4,7 @@ import { settings } from './aws-access.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { registrationFormatting, gospelTripsFormatting } from './registration-sheet-format.mjs';
-import { adultRosterRows, addRosterRequests, getOrAddSheet, replaceValues } from './registration-sheet-rosters.mjs';
+import { adultRosterRows, childrenAgeRoster, addRosterRequests, getOrAddSheet, replaceValues } from './registration-sheet-rosters.mjs';
 
 const spreadsheetId = '1uFpm8F5oE-1Fmkjvbkihq_FQIUk6k76EPv3oZ3EIYKk';
 const prepare = process.argv.includes('--prepare');
@@ -31,7 +31,7 @@ let cursor;
 do {
   const page = await client.send(new ScanCommand({TableName: table, ConsistentRead: true, ExclusiveStartKey: cursor,
     FilterExpression: 'begins_with(pk, :prefix) AND sk = :year',
-    ProjectionExpression: '#status, household, rooms, trip, hotelSource', ExpressionAttributeNames: {'#status': 'status'},
+    ProjectionExpression: '#status, household, guardians, email, children, rooms, trip, hotelSource', ExpressionAttributeNames: {'#status': 'status'},
     ExpressionAttributeValues: {':prefix': {S:'FAMILY#'}, ':year': {S:'YEAR#2027'}}}));
   records.push(...(page.Items || []).map(unmarshall).filter(record => record.status !== 'cancelled'));
   cursor = page.LastEvaluatedKey;
@@ -66,6 +66,7 @@ for (const record of records) {
   rosterEntries.push({
     locality:group.locality,
     contact:h.name?.trim() || 'Name unavailable',
+    email:record.email || '', mobile:record.guardians?.mobile || '', guardian:record.guardians?.guardian || '', guardianPhone:record.guardians?.guardianPhone || '',
     conferenceCounts:values,
     tripCity:trip.tripCity,
     tripCounts,
@@ -114,6 +115,7 @@ const {sheetId:tripSheetId} = getOrAddSheet(sheets, requests, 'Gospel trips', 16
 requests.push(replaceValues(tripSheetId, 0, 100, 0, 4, tripRows), ...gospelTripsFormatting(tripSheetId, tripRows.length));
 const rosters = adultRosterRows(rosterEntries, date);
 for (const roster of rosters) addRosterRequests(sheets, requests, roster);
+addRosterRequests(sheets, requests, childrenAgeRoster(records, date));
 
 const summary = {
   registrations:records.length, complete, completeAttendees, nights,

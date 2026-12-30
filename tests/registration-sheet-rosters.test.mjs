@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adultRosterRows, addRosterRequests } from '../scripts/registration-sheet-rosters.mjs';
+import { adultRosterRows, childrenAgeRoster, addRosterRequests } from '../scripts/registration-sheet-rosters.mjs';
 
 test('rosters keep household counts together and count distinct reported hotel confirmations', () => {
   const [conference, trips] = adultRosterRows([
@@ -13,8 +13,8 @@ test('rosters keep household counts together and count distinct reported hotel c
   ], 'December 14, 2026');
 
   assert.deepEqual(conference.rows.slice(4), [
-    ['Columbia','Name unavailable',0,1,0,0,0,'Offsite'], ['Columbia','Sam Jones',2,0,0,0,1,'Hotel required'],
-    ['Raleigh','Alex Lee',3,2,1,1,2,'Hotel required'], ['Raleigh','Chris Wu',2,0,1,0,0,'Hotel required'],
+    ['Columbia','Name unavailable',0,1,0,0,0,'Offsite','','','',''], ['Columbia','Sam Jones',2,0,0,0,1,'Hotel required','','','',''],
+    ['Raleigh','Alex Lee',3,2,1,1,2,'Hotel required','','','',''], ['Raleigh','Chris Wu',2,0,1,0,0,'Hotel required','','','',''],
   ]);
   assert.deepEqual(trips.rows.slice(4), [
     ['Charleston','Raleigh','Alex Lee',1,2], ['Charleston','Raleigh','Chris Wu',0,1],
@@ -35,7 +35,7 @@ test('roster refresh adds missing tabs once and clears stale values when the ros
   const {updateCells} = refresh[0];
   assert.equal(updateCells.rows.length, 4);
   assert.equal(updateCells.range.endRowIndex, 1000);
-  assert.equal(updateCells.range.endColumnIndex, 8);
+  assert.equal(updateCells.range.endColumnIndex, 12);
   assert.equal(updateCells.fields, 'userEnteredValue');
   assert.equal(refresh.at(-1).updateSheetProperties.properties.gridProperties.frozenRowCount, 4);
 });
@@ -49,4 +49,9 @@ test('roster refresh grows the grid when the saved roster exceeds the current ta
   addRosterRequests(sheets, requests, roster);
   assert.deepEqual(requests[0], {appendDimension:{sheetId:123,dimension:'ROWS',length:1}});
   assert.equal(requests[1].updateCells.range.endRowIndex, 5);
+});
+
+test('age distribution includes saved childcare cards and identifies missing ages', () => {
+  const result = childrenAgeRoster([{children:{a:{age:7},b:{age:7},c:{age:10},d:{first:'A'},e:{}}}], 'today');
+  assert.deepEqual(result.rows.slice(4), [[7,2],[10,1],['Age missing or invalid',1],['Total childcare cards',4]]);
 });
